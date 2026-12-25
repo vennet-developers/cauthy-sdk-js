@@ -383,8 +383,12 @@ export interface AuthClient {
      * `mfaSendEmail` for another.
      */
     email(form: { email: string; password: string; captchaToken?: string; remember?: boolean }): Promise<AuthResult<'signed_in', { session: PublicSession }> | AuthResult<'mfa_required', { method?: 'email' }>>
-    /** The second step: the code of the authenticator app, the phone, the email, or a recovery code. */
-    mfa(form: { code: string }): Promise<AuthResult<'signed_in', { session: PublicSession }>>
+    /**
+     * The second step: the code of the authenticator app, the phone, the
+     * email, or a recovery code. `returnTo`: after `emailCode`, where the
+     * sign-in link said to go.
+     */
+    mfa(form: { code: string }): Promise<AuthResult<'signed_in', { session: PublicSession; returnTo?: string }>>
     /**
      * While the second step is asked for: whether the account has an
      * authenticator app, the phone (masked) a code can be sent to, phones
@@ -405,7 +409,7 @@ export interface AuthClient {
      * asking again and again, and signs in when it approves. `denied`: turned
      * down on the phone; `expired`: nobody answered in time.
      */
-    mfaPushWait(o?: { signal?: AbortSignal }): Promise<AuthResult<'signed_in', { session: PublicSession }>>
+    mfaPushWait(o?: { signal?: AbortSignal }): Promise<AuthResult<'signed_in', { session: PublicSession; returnTo?: string }>>
     /** Sends a code to the account's phone, by SMS or WhatsApp; `mfa` takes it. A few per sign-in. */
     mfaSendCode(): Promise<AuthResult<'sent', { sentTo: string; channel: string }>>
     /**
@@ -417,10 +421,21 @@ export interface AuthClient {
      * gets it as `?return_to=`, and `emailCode` answers it.
      */
     magicLink(form: { email: string; captchaToken?: string; create?: boolean; returnTo?: string; remember?: boolean }): Promise<AuthResult<'sent'>>
-    /** Signs in with the token the mailed link opened the page with (`ml_token`). */
-    magicLinkVerify(form: { token: string; remember?: boolean }): Promise<AuthResult<'signed_in', { session: PublicSession }>>
-    /** Signs in with the code that came in the same mail as the link, for somebody reading it on another device. */
-    emailCode(form: { code: string }): Promise<AuthResult<'signed_in', { session: PublicSession; returnTo?: string }>>
+    /**
+     * Signs in with the token the mailed link opened the page with
+     * (`ml_token`). Read `next`: `'mfa'` says the account owes a second step
+     * and there is no `session` yet (the answer's `status` is then
+     * `mfa_required`, which this type leaves out until version 2). Ask for
+     * the code and call `signIn.mfa`, as after `signIn.email`, then go to the
+     * page's own `?return_to=`.
+     */
+    magicLinkVerify(form: { token: string; remember?: boolean }): Promise<AuthResult<'signed_in', { session: PublicSession; method?: 'email' }>>
+    /**
+     * Signs in with the code that came in the same mail as the link, for
+     * somebody reading it on another device. `next: 'mfa'`: as in
+     * `magicLinkVerify`, and then `signIn.mfa` answers the `returnTo`.
+     */
+    emailCode(form: { code: string }): Promise<AuthResult<'signed_in', { session: PublicSession; returnTo?: string; method?: 'email' }>>
     /**
      * Signs in with a passkey, on this page: the browser asks the person for
      * their fingerprint, face or screen lock. When this page cannot use the

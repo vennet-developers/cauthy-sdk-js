@@ -54,6 +54,33 @@ describe('the sign-in flow', () => {
     expect(asked).toEqual(['POST /sign-in/magic-link', 'POST /sign-in/email-code'])
   })
 
+  it('asks for the second step after the code from the mail, then goes where the link said', async () => {
+    const { auth, asked } = backend({
+      '/sign-in/magic-link': { body: { status: 'sent', next: 'code' } },
+      '/sign-in/email-code': { body: { status: 'mfa_required', method: 'email', next: 'mfa' } },
+      '/sign-in/mfa': { body: { status: 'signed_in', session, returnTo: '/deals', next: 'done' } },
+    })
+    const flow = createSignInFlow(auth)
+    await flow.magicLink({ email: 'ana@acme.com', returnTo: '/deals' })
+    expect((await flow.code('123456')).step).toEqual({ name: 'mfa', method: 'email' })
+    expect((await flow.code('654321')).step).toEqual({ name: 'done', session, returnTo: '/deals' })
+    expect(asked).toEqual(['POST /sign-in/magic-link', 'POST /sign-in/email-code', 'POST /sign-in/mfa'])
+  })
+
+  it('says the second step is next on the answers of a link and its code', async () => {
+    const { auth } = backend({
+      '/sign-in/magic-link/verify': { body: { status: 'mfa_required', method: 'email', next: 'mfa' } },
+      '/sign-in/email-code': { body: { status: 'mfa_required', next: 'mfa' } },
+      '/sign-in/mfa': { body: { status: 'signed_in', session, returnTo: '/deals', next: 'done' } },
+    })
+    const link = await auth.signIn.magicLinkVerify({ token: 't1' })
+    expect(link.ok && [link.next, link.method]).toEqual(['mfa', 'email'])
+    const code = await auth.signIn.emailCode({ code: '123456' })
+    expect(code.ok && code.next).toBe('mfa')
+    const done = await auth.signIn.mfa({ code: '654321' })
+    expect(done.ok && done.returnTo).toBe('/deals')
+  })
+
   it('keeps the step and says what went wrong, from the server or from the form', async () => {
     const { auth, asked } = backend({ '/sign-in/email': { status: 401, body: { error: { code: 'invalid_credentials', message: 'Wrong email or password.' } } } })
     const flow = createSignInFlow(auth)
