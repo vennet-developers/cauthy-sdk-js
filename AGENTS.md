@@ -1,6 +1,6 @@
 # cauthy-sdk-js
 
-<!-- harness: start 205f42a14803. Written by `harness sync`; do not edit inside. -->
+<!-- harness: start 8d5138a898ae. Written by `harness sync`; do not edit inside. -->
 **Checks of this project**
-- `npm run typecheck && npm test && npm run check:fixtures`
+- `sh scripts/check-all.sh`
 <!-- harness: end -->
